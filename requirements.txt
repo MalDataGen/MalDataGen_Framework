@@ -1,0 +1,27 @@
+# Direct dependencies of MalDataGen (Python 3.11).
+# For NVIDIA GPU support, install TensorFlow with its CUDA wheels instead:
+#   pip install "tensorflow[and-cuda]==2.15.0"
+
+# Deep learning (the code uses the Keras 2 API bundled with TF 2.15)
+tensorflow==2.15.0
+numpy>=1.26,<2.0
+
+# Data and machine learning
+pandas>=2.0
+scipy>=1.10
+scikit-learn>=1.3
+
+# Plotting (kaleido 0.2.1 bundles its own Chromium for plotly's PDF export)
+matplotlib>=3.7
+seaborn>=0.12
+plotly>=5.0,<6.0
+kaleido==0.2.1
+umap-learn>=0.5
+
+# Third-party generators: ctgan, tvae, copula
+sdv>=1.2.1
+
+# Command line banner and resource monitoring
+pyfiglet
+psutil
+GPUtil
