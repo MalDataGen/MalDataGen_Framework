@@ -414,8 +414,10 @@ class SynDataGen(Arguments, CSVDataProcessor, Metrics, GenerativeModels, Classif
                 # Perform the evaluations using synthetic and real data
                 self.evaluation_TR_TS(dictionary_data, evaluation_synthetic)  
                 self.evaluation_TS_TR(dictionary_data, evaluation_synthetic)  
-                
-                #self.evaluation_TR_TR(dictionary_data)
+
+                # Paper protocol: size-matched real reference (TR-TR) and fidelity/memorisation measures
+                self.evaluation_TR_TR(dictionary_data, evaluation_synthetic)
+                self.evaluation_fidelity(dictionary_data, evaluation_synthetic)
                 # self.calculate_sdv_metrics(dictionary_data, fold)
 
                 # End of fold, log the time taken for the current fold

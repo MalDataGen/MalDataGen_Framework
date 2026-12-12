@@ -101,7 +101,9 @@ class HammingDistance:
                 total_distance += self.get_hamming_distance(point1, point2)
 
             # Normalize by the number of features (mean distance per feature)
-            mean_distance = total_distance / len(first_distribution[0]) if len(first_distribution[0]) > 0 else 0.0
+            # mean over the row pairs (it was divided by the number of features, len(first_distribution[0]),
+            # which scaled the result by n_rows / n_features)
+            mean_distance = total_distance / len(first_distribution) if len(first_distribution) > 0 else 0.0
 
             logging.info(f"\t\t\t\t   {self.__class__.__name__}: {mean_distance}")
             return float(mean_distance)

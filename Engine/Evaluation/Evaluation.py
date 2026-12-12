@@ -37,11 +37,12 @@ try:
     from Engine.Evaluation.TrTr import TrTr
     from Engine.Evaluation.TrTs import TrTs
     from Engine.Evaluation.TsTr import TsTr
+    from Engine.Evaluation.Fidelity import Fidelity
 
 except ImportError as error:
     print(error)
     sys.exit(-1)
 
-class Evaluation(TrTs, TsTr, TrTr):
+class Evaluation(TrTs, TsTr, TrTr, Fidelity):
     def __init__(self):
         pass

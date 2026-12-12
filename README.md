@@ -57,6 +57,8 @@ If you use **MalDataGen** in your research, whether for generating synthetic dat
 - [🛠 Features](#features)
 - [📊 Evaluation Strategy](#evaluation)
 - [📈 Metrics](#metrics)
+- [🎛 Evaluation Options](#evaluation-options)
+- [🤝 Related Works](#related-works)
 - [📋 Architecture Diagrams](#architecture-diagrams)
 - [🔧 Technologies Used (Dependências)](#technologies)
 - [🔗 References](#references)
@@ -171,6 +173,9 @@ Or to execute with docker:
 ./run_experiments_docker.sh  
 ```
 
+#### Experiment files
+The experiment files of the paper are available in this [Google Drive folder](https://drive.google.com/file/d/1gjh9hvRr90Z3LxfiMrzd2tnqCmJwIIWy/view?usp=sharing).
+
 ---
 
 ##### Expected outputs:
@@ -237,38 +242,67 @@ Additionally, a file named "Binary classification metrics for SVM classifier.pdf
 - 📉 Clustering visualization of datasets
 - 📉 Heat maps between the synthetic and real samples
 - 🧪 Automated experiment pipelines
+- 🧮 Size-matched real reference (TR-TR) and fidelity/memorisation measures computed per fold
 - 💾 Data export to CSV/XLS formats
 
 ---
 
 ## 📊 Evaluation Strategy <a name="evaluation"></a>
 
-Two validation approaches are supported:
+In each fold, the synthetic set has the same class counts as the held-out real fold, and it is evaluated with:
 
-- **TS-TR (Train Synthetic – Test Real)**  
-  Measures generalization ability by training on synthetic data and testing on real data.
+- **TS-TR (Train Synthetic – Test Real)**: utility. Train on synthetic data, test on the held-out real fold.
+- **TR-TS (Train Real – Test Synthetic)**: plausibility. Train on the held-out real fold, test on synthetic data.
+- **TR-TR (Train Real – Test Real)**: real-data reference. Train on a stratified subsample of the real training fold with the
+  synthetic class counts (mean of 5 subsamples), plus `TR-TR-Full` on the whole training fold.
+- **Fidelity and memorisation**: class-conditional distances to the held-out fold with a Real–Real reference, MMD², C2ST,
+  precision/recall/density/coverage, prevalence and co-occurrence errors, copies and distance to the closest record.
 
-- **TR-TS (Train Real – Test Synthetic)**  
-  Assesses generative realism by training on real and testing on synthetic samples.
+See [Docs/METRICS.md](Docs/METRICS.md) for the exact definitions and for what changed with respect to earlier versions.
 
 ---
 
 ## 📈 Metrics Tracked <a name="metrics"></a>
 
-### Primary
+### Classification (TS-TR, TR-TS, TR-TR, TR-TR-Full; mean and sample SD over the folds)
 
-- Accuracy, Precision, Recall, F1-score, Specificity
-- ROC-AUC, MSE, MAE, FNR, TNR
+- Accuracy, Precision, Recall, F1-score, Specificity, Balanced accuracy, MCC
+- MSE, MAE, FPR, TNR, TP/FP/TN/FN
 
-### Secondary
+### Fidelity (`FidelityMetrics`)
 
-- Euclidean Distance, Hellinger Distance
-- Log-Likelihood, Manhattan Distance
+- Euclidean, Manhattan, Hamming and Jaccard distances (real–synthetic, real–real, synthetic–synthetic, energy)
+- Prevalence error, co-occurrence error, MMD², C2ST AUC, precision, recall, density, coverage, rare-feature coverage
+- Memorisation: copy rate, DCR, fraction of distinct vectors
+
+All summaries report the mean and the **sample** standard deviation (n−1) over the folds.
 
 ---
 
+## 🎛 Evaluation Options <a name="evaluation-options"></a>
+
+| Option | Default | Description |
+|---|---|---|
+| `--fidelity_metrics` | `True` | Compute the fidelity and memorisation measures per fold (saved under `FidelityMetrics` in `Results.json`) |
+| `--fidelity_exclude_features i j …` | none | Feature indices (0-based) left out of the fidelity measures only, e.g. a feature that is constant in the real data |
+| `--trtr_repeats` | `5` | Number of stratified subsamples averaged for TR-TR; `0` disables TR-TR |
+| `--legacy_distance_metrics` | `False` | Also compute the legacy `DistanceMetrics` block of earlier versions |
+
+Boolean options accept `True`/`False` (also `1`/`0`, `yes`/`no`). TR-TR and the fidelity block add training time;
+see [Docs/METRICS.md](Docs/METRICS.md#cost) for details.
 
 ---
+
+## 🤝 Related Works <a name="related-works"></a>
+
+MalDataGen has been used in the following collaborative works:
+
+- **[Tune3](https://github.com/AILabs4All/Tune3)**: a hyperparameter tuning framework that used MalDataGen in its experiments.
+- **What Consensus Selects: An Extended Study of Voting-Based Ensemble Feature Selection for Android Malware Detection**
+- **When Balancing Harms and Fidelity Misleads: Sparsity and Diversity as Structural Predictors for Android Malware Datasets**
+
+---
+
 
 ## 📋 Architecture Diagrams <a name="architecture-diagrams"></a>
 

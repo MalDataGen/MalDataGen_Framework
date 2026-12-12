@@ -57,6 +57,9 @@ try:
     from Engine.Metrics.Binary.FalseNegative import FalseNegative
 
     from Engine.Metrics.Binary.AreaUnderCurve import AreaUnderCurve
+    from Engine.Metrics.Binary.BalancedAccuracy import BalancedAccuracy
+    from Engine.Metrics.Binary.MatthewsCorrelationCoefficient import MatthewsCorrelationCoefficient
+    from Engine.Metrics.Fidelity.FidelityMetrics import DISTANCE_NAMES, SAMPLE_LEVEL_NAMES
 
     from Engine.Metrics.Binary.MeanSquaredError import MeanSquareError
     from Engine.Metrics.Binary.TrueNegativeRate import TrueNegativeRate
@@ -140,6 +143,8 @@ class Metrics:
             FalsePositive.__name__: FalsePositive(),
             TrueNegative.__name__: TrueNegative(),
             FalseNegative.__name__: FalseNegative(),
+            BalancedAccuracy.__name__: BalancedAccuracy(),
+            MatthewsCorrelationCoefficient.__name__: MatthewsCorrelationCoefficient(),
         }
 
         # Initialize dictionaries for distance metrics
@@ -181,6 +186,8 @@ class Metrics:
         self.list_distance_metrics = self._dictionary_distance_metrics.keys()
         self.list_efficiency_metrics =  ["Process_CPU_%", "Process_Memory_MB", "System_CPU_%", "System_Memory_MB", "System_Memory_%", "Time_training_ms", "Time_generating_ms"]
         self.list_sdv_metrics = ["diagnostic", "quality"]
+        self.list_fidelity_metrics = [f"{expectation}_{name}" for expectation in ("RS", "RR", "SS", "Energy")
+                                      for name in DISTANCE_NAMES] + list(SAMPLE_LEVEL_NAMES)
 
         # Initialize the main metrics dictionary for different evaluation types and classifiers
         self._dictionary_metrics = self._dictionary_metrics  | {
@@ -217,6 +224,36 @@ class Metrics:
                    }
                } for classifier in self._classifier_list
            },
+
+            # TR-TR on the WHOLE real training fold (about 4x the synthetic set); "TR-TR" above is the
+            # size-matched reference used in the paper.
+            "TR-TR-Full": {
+                classifier: {
+                    **{
+                        f'{fold}-Fold': {metric: 0 for metric in self.list_classifier_metrics}
+                        for fold in range(1, arguments.number_k_folds + 1)
+                    },
+                    'Summary': {
+                        metric: {'mean': 0, 'std': 0} for metric in self.list_classifier_metrics
+                    }
+                } for classifier in self._classifier_list
+            },
+
+            # Paper fidelity protocol (Engine/Metrics/Fidelity/FidelityMetrics.py):
+            #   "Synthetic":     synthetic set vs. held-out real fold (memorisation: vs. real training fold)
+            #   "RealReference": size-matched stratified sample of the real training fold, same code
+            "FidelityMetrics": {
+                group: {
+                    **{
+                        f'{fold}-Fold': {metric: 0 for metric in metric_names}
+                        for fold in range(1, arguments.number_k_folds + 1)
+                    },
+                    'Summary': {
+                        metric: {'mean': 0, 'std': 0} for metric in metric_names
+                    }
+                } for group, metric_names in (("Synthetic", self.list_fidelity_metrics),
+                                              ("RealReference", SAMPLE_LEVEL_NAMES))
+            },
 
             "DistanceMetrics": {
                 methodology: {
@@ -315,7 +352,7 @@ class Metrics:
     def update_mean_std_fold(self):
         """Updates the mean and standard deviation of evaluation metrics across all folds.
 
-        This method calculates and stores the mean and standard deviation for each metric
+        This method calculates and stores the mean and the sample standard deviation (n-1) for each metric
         across all cross-validation folds, for each methodology and classifier combination.
         The results are stored back in the metrics dictionary under the 'Mean-Fold' entry.
 
@@ -334,7 +371,7 @@ class Metrics:
             - Modifies the dictionary in-place by adding mean/std values
         """
 
-        for methodology in ["TS-TR", "TR-TS", "TR-TR"]:
+        for methodology in ["TS-TR", "TR-TS", "TR-TR", "TR-TR-Full"]:
             for classifier in self._dictionary_classifiers_name:
 
                 # Get the metrics data for current methodology and classifier
@@ -350,8 +387,7 @@ class Metrics:
                     values = [data[fold][metric] for fold in folds]
 
                     # Compute statistics
-                    mean_value = numpy.mean(values)
-                    std_value = numpy.std(values)
+                    mean_value, std_value = self._mean_and_sample_std(values)
 
                     # Store results in Mean-Fold structure
                     self._dictionary_metrics[methodology][classifier]["Summary"][metric]["mean"] = mean_value
@@ -363,15 +399,31 @@ class Metrics:
         for methodology in ["R-S", "R-R"]:
             for metric in data[methodology]["Summary"].keys():
                 values = [data[methodology][fold][metric] for fold in folds]
-                data[methodology]["Summary"][metric]["mean"] = numpy.mean(values)
-                data[methodology]["Summary"][metric]["std"] = numpy.std(values)
+                data[methodology]["Summary"][metric]["mean"], data[methodology]["Summary"][metric]["std"] = \
+                    self._mean_and_sample_std(values)
+
+        data = self._dictionary_metrics["FidelityMetrics"]
+        for group in data:
+            folds = [key for key in data[group] if key.endswith("-Fold")]
+            for metric in data[group]["Summary"].keys():
+                values = [data[group][fold][metric] for fold in folds]
+                data[group]["Summary"][metric]["mean"], data[group]["Summary"][metric]["std"] = \
+                    self._mean_and_sample_std(values)
 
         data = self._dictionary_metrics["EfficiencyMetrics"]
         folds = [key for key in data if key.endswith("-Fold")]
         for metric in data["Summary"].keys():
             values = [data[fold][metric] for fold in folds]
-            data["Summary"][metric]["mean"] = numpy.mean(values)
-            data["Summary"][metric]["std"] = numpy.std(values)
+            data["Summary"][metric]["mean"], data["Summary"][metric]["std"] = self._mean_and_sample_std(values)
+
+    @staticmethod
+    def _mean_and_sample_std(values):
+        """Mean and SAMPLE standard deviation (n-1 in the denominator), as reported in the paper.
+        Before this change the framework stored the population SD (numpy.std, n in the denominator)."""
+        values = numpy.asarray(values, dtype=float)
+        if len(values) < 2:
+            return float(numpy.mean(values)), 0.0
+        return float(numpy.mean(values)), float(numpy.std(values, ddof=1))
 
     def get_binary_metrics(self, real_labels, predict_labels, evaluation_type, classifier, fold):
         """

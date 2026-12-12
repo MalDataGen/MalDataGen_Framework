@@ -87,6 +87,16 @@ def parse_number_samples(samples_str):
     return {"classes": parsed_samples,
             "number_classes": len(parsed_samples)}
 
+def str2bool(value):
+    """argparse type for booleans: 'False', 'false', '0', 'no' are False (type=bool would make them True)."""
+    if isinstance(value, bool):
+        return value
+    if value.lower() in ("true", "t", "1", "yes", "y"):
+        return True
+    if value.lower() in ("false", "f", "0", "no", "n"):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got {value!r}")
+
 def add_argument_framework():
 
     parser = argparse.ArgumentParser(description='SynDataGen Data Generator')
@@ -157,5 +167,27 @@ def add_argument_framework():
                                  'ctgan',
                                  'tvae'],
                         default='adversarial', help='Select the model type')
+
+    # Evaluation protocol of the benchmark paper (see Docs/METRICS.md)
+    parser.add_argument('--fidelity_metrics', type=str2bool, default=True,
+                        help='Compute the paper fidelity/memorisation measures per fold (class-conditional all-pairs '
+                             'distances vs. the held-out fold, MMD^2, C2ST, precision/recall/density/coverage, '
+                             'prevalence and co-occurrence errors, copies, DCR) and the real reference. '
+                             'Saved under "FidelityMetrics" in Results.json. Default: True.')
+
+    parser.add_argument('--fidelity_exclude_features', type=int, nargs='*', default=[],
+                        help='Feature indices (0-based) left out of the fidelity measures only, e.g. a feature that '
+                             'is constant in the real data (the paper excluded index 277, FilesInsideAPK, on the full '
+                             'KronoDroid Real Device). Utility metrics always use every feature.')
+
+    parser.add_argument('--trtr_repeats', type=int, default=5,
+                        help='TR-TR (size-matched real reference): number of stratified subsamples of the real '
+                             'training fold, drawn with seeds 0..n-1 and averaged. 0 disables TR-TR. Default: 5.')
+
+    parser.add_argument('--legacy_distance_metrics', type=str2bool, default=False,
+                        help='Also compute the legacy "DistanceMetrics" (row i of the truncated TRAINING fold vs. '
+                             'row i of the class-ordered synthetic set, plus the Supermetric group), as in Results.json files '
+                             'written before this change (HammingDistance is now divided by the number of rows; the old '
+                             'value was this one x n_rows / n_features). Default: False.')
 
     return parser

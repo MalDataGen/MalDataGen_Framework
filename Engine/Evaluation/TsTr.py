@@ -97,6 +97,13 @@ class TsTr:
                                     "TS-TR", classifier_name, self.fold_number + 1)
             
         
+        # Legacy distance metrics: row i of the truncated real TRAINING fold vs. row i of the class-ordered
+        # synthetic set. They measure the generator against the data it was trained on, depend on the
+        # row order, and are not the protocol of the paper; the paper measures are computed by
+        # evaluation_fidelity() (Results.json -> "FidelityMetrics"). Kept behind --legacy_distance_metrics.
+        if not getattr(self.arguments, "legacy_distance_metrics", False):
+            return
+
         data_real = numpy.array(dictionary_data['x_training_real'])
         n_real, m_real = data_real.shape
         logging.info(f"x_real_eva size:{data_real.size} shape: {n_real}, {m_real}")

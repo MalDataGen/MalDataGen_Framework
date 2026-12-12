@@ -175,7 +175,16 @@ def StratifiedData(function):
                     'y_training_synthetic': None,
 
                     'x_evaluation_synthetic': None,
-                    'y_evaluation_synthetic': None
+                    'y_evaluation_synthetic': None,
+
+                    # Same folds in the row order of the saved data_training_fold_k / data_evaluation_fold_k
+                    # CSVs. The subsample-based measures (TR-TR, MMD, C2ST, precision/recall, real reference)
+                    # draw rows from these, so a run gives the same values as recomputing them from the
+                    # saved files (as was done for the paper).
+                    'x_training_real_file_order': self._data_loaded[train_index],
+                    'y_training_real_file_order': self._data_loaded_labels[train_index],
+                    'x_evaluation_real_file_order': self._data_loaded[val_index],
+                    'y_evaluation_real_file_order': self._data_loaded_labels[val_index],
                 })
 
                 # Track the end time for this fold
