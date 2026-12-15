@@ -77,9 +77,9 @@ class SDVInterfaceAlgorithm:
 
     Features:
     ---------
-    - Automated metadata inference from real datasets
+    - Explicit categorical metadata for the binary features and the class
     - Support for conditional generation per class
-    - Naive handling of categorical/textual columns (temporary replacement)
+    - Each generated row is used once (no resampling with replacement)
     - Structured output for downstream ML tasks or augmentation
     """
 
@@ -125,8 +125,20 @@ class SDVInterfaceAlgorithm:
         
         real_data['class'] = y_real_samples
 
-        # Generate SDV metadata from the DataFrame
-        metadata = Metadata.detect_from_dataframe(data=real_data, table_name='table')
+        # Declare the metadata explicitly. Metadata.detect_from_dataframe infers the
+        # sdtype of a column from its name first: names containing e.g. "state",
+        # "email", "line1" or "phonenumber" (READ_PHONE_STATE, getLine1Number, ...)
+        # are taken as personal data, are not modelled and come back as text.
+        # Every feature of the malware datasets is binary, so all columns,
+        # including the class, are declared categorical.
+        metadata = Metadata.load_from_dict({
+            'tables': {
+                'table': {
+                    'columns': {str(name): {'sdtype': 'categorical'} for name in real_data.columns}
+                }
+            }
+        })
+        real_data.columns = [str(name) for name in real_data.columns]
 
         # Select and instantiate appropriate SDV synthesizer
         if algorithm == "copula":
@@ -163,71 +175,48 @@ class SDVInterfaceAlgorithm:
         --------
         dict: {class_label: np.ndarray of samples}
         """
-        generated_data = {}
         conditions = []
 
         for label_class, number_instances in number_samples_per_class["classes"].items():
-
-            synthetic_data = self._synthesizer.sample(num_rows=number_instances*5, )
             conditions.append(
                 Condition(
-                num_rows=int(number_instances),
-                column_values={'class': label_class}
+                    num_rows=int(number_instances),
+                    column_values={'class': label_class}
                 )
             )
-            
-        sdv_data = self._synthesizer.sample_from_conditions(conditions=conditions, output_file_path=None)
-           # Separate features (X) and target (y)
-        sdv_x_samples = sdv_data.iloc[:, :-1].values  # Convert to numpy array
 
-        #substitute any string to 1 
-        sdv_x_samples =  numpy.where(
-            numpy.vectorize(lambda x: isinstance(x, str))(sdv_x_samples),
-            1,
-            sdv_x_samples
-        )
-        
-        sdv_y_samples = sdv_data.iloc[:, -1].values   # Convert to numpy array
-        
+        sdv_data = self._synthesizer.sample_from_conditions(conditions=conditions, output_file_path=None)
+
+        # Separate features (X) and target (y). With the explicit categorical metadata
+        # every column is modelled, so no text values are expected; fail loudly instead
+        # of silently replacing them (the former behaviour turned any string into 1).
+        try:
+            sdv_x_samples = sdv_data.iloc[:, :-1].to_numpy(dtype=numpy.float32)
+        except (ValueError, TypeError) as error:
+            raise ValueError(f"SDV returned non-numeric feature values: {error}") from error
+
+        sdv_y_samples = sdv_data.iloc[:, -1].values
+
         logging.info(f"\nFeature samples shape: {sdv_x_samples.shape}")
         logging.info(f"Target samples shape: {sdv_y_samples.shape}")
-        logging.info("\nFirst 5 feature samples:")
-        logging.info(sdv_x_samples[:5])
-        logging.info("\nFirst 5 target samples:")
-        logging.info(sdv_y_samples[:5])
-        
+
         generated_data = {}
-        
+
         for label_class, number_instances in number_samples_per_class["classes"].items():
-            logging.info(f"\nProcessing class {label_class} (requested samples: {number_instances})")
-            
-            try:
-                # Get indices of samples belonging to current class
-                class_indices = numpy.where(sdv_y_samples == label_class)[0]
-                
-                if len(class_indices) == 0:
-                    raise ValueError(f"No samples found for class {label_class}")
-                    
-                logging.info(f"Available samples for class: {len(class_indices)}")
-                
-                # Randomly select with replacement
-                selected_indices = numpy.random.choice(
-                    class_indices,
-                    size=number_instances,
-                    replace=True  # Allows oversampling if needed
-                )
-                
-                ## Store selected samples
-                class_samples = sdv_x_samples[selected_indices]
-                generated_data[label_class] = class_samples
-                logging.info(f"Successfully generated {len(class_samples)} samples")
-                
-            except Exception as e:
-                logging.error(f"Error processing class {label_class}: {str(e)}")
+            # Each generated row is used once: no resampling with replacement.
+            class_indices = numpy.where(sdv_y_samples == label_class)[0]
+
+            if len(class_indices) == 0:
+                logging.error(f"No samples found for class {label_class}")
                 continue
 
-        # Final log summary
-        logging.info("\nGeneration complete")
+            if len(class_indices) < number_instances:
+                logging.warning(f"Class {label_class}: requested {number_instances}, "
+                                f"SDV returned {len(class_indices)} rows")
+
+            generated_data[label_class] = sdv_x_samples[class_indices[:number_instances]]
+            logging.info(f"Class {label_class}: {len(generated_data[label_class])} samples")
+
         logging.info(f"Generated {sum(len(v) for v in generated_data.values())} total samples")
-        
+
         return generated_data

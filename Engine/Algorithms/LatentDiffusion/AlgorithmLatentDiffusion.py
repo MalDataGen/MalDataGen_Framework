@@ -305,8 +305,10 @@ class LatentDiffusionAlgorithm(tensorflow.keras.Model):
             predicted_noise = self._network.predict([embedding_diffusion, array_time, labels_vector],
                                                     verbose=0, batch_size=batch_size)
 
-            # Apply the reverse diffusion step to remove noise from the embeddings
-            embedding_diffusion = self._gdf_util.p_sample(predicted_noise[0], embedding_diffusion, array_time,
+            # Apply the reverse diffusion step to remove noise from the embeddings.
+            # The U-Net has a single output of shape (batch, dim, channels): use the
+            # whole batch (indexing [0] would apply sample 0's noise to every sample).
+            embedding_diffusion = self._gdf_util.p_sample(predicted_noise, embedding_diffusion, array_time,
                                                           clip_denoised=True)
 
         # Use the decoder model to transform the denoised embeddings into real data samples
